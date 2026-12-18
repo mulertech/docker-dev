@@ -24,7 +24,7 @@ Consumer projects call the binary as `./vendor/bin/mtdocker`. This repository is
 ./mtdocker all-ai
 ```
 
-The repository has no test suite and PHPUnit is not among its dev dependencies: the test step of `all-ai` fails with `./vendor/bin/phpunit: no such file or directory`, while the other steps still run and report.
+Tests live in `tests/` and run with `./mtdocker test-ai`. A test that touches a consumer project builds one in a temporary directory and `chdir`s into it: `Composer::getProjectDir()` walks up from the current directory to the first `composer.json`.
 
 ## Architecture
 
@@ -37,14 +37,14 @@ The repository has no test suite and PHPUnit is not among its dev dependencies: 
 - **`Composer`** — Reads the consumer project's `composer.json` to detect PHP version, project type (Symfony, database-needed, AI/RAG packages), project root directory, package presence (`hasPackage()`) and the declared `ext-*` extensions (`requiredExtensions()`).
 - **`Docker`** — Manages Docker Compose lifecycle (`up`, `down`, `ps`), module initialization, port generation, container naming, `.gitignore` management, and first-time setup. Uses multi-file compose via `docker compose -f ... -f ...` with modules from `templates/modules/`. Every compose command carries `PHP_EXTENSIONS`, which the PHP Dockerfiles install and record as the `mtdocker.php-extensions` image label; `up` rebuilds the web image when it lacks one of them.
 - **`ModuleResolver`** — Encapsulates module detection logic. Uses `Composer` analysis to determine which modules are needed, resolves Dockerfiles and shared files to copy.
-- **`Symfony`** — Applies Symfony-specific config: patches `config/packages/doctrine.yaml` and `config/packages/mailer.yaml` to use Docker environment variables and file-based secrets.
+- **`Symfony`** — Applies Symfony-specific config: patches `config/packages/doctrine.yaml` and `config/packages/mailer.yaml` to use Docker environment variables and file-based secrets. The Doctrine driver is written as a value from the active database module (`pdo_mysql` for `mysql`, `pdo_pgsql` otherwise), not read from the environment: production deploys the same file and sets no variable for it. Every database module gives the web service the same `DATABASE_*` variables and the `db_password` secret, which is what lets one base configuration serve them all.
 
 ### Command System (`src/Command/`)
 
 - **`CommandInterface`** — Contract: `getName()`, `getDefaultArgs()`, `execute()`, `requiresDocker()`.
 - **`BaseCommand`** — Abstract. Handles Docker lifecycle around command execution: starts container if not running, triggers first-time setup, runs command, stops container if it wasn't running before.
 - **`CommandRegistry`** — Registers and dispatches to: `PhpunitCommand` (key: `test`), `PhpStanCommand` (key: `phpstan`), `CsFixerCommand` (key: `cs-fixer`), `ComposerCommand` (key: `composer`), `SymfonyCommand` (key: `symfony`).
-- **`PhpStormCommand`** — Writes the project's `.idea` files so the IDE runs PHP, PHPUnit and inspections through the Docker image, and, for a Symfony stack with a database, `.env.test.local` through `Symfony::generateTestEnvLocal()`: the container PhpStorm starts has none of the compose network, variables or secrets. `Docker::performModuleInitialization()` rewrites that file only when it carries the package's header, so the port follows a re-init and a developer's own file is never overwritten. Stands outside `BaseCommand` and the registry: it needs the image to exist but never starts a container, and first-time setup has no part in it. `SandboxCommand` stands outside for the same kind of reason, its container being the standalone `sandbox` module.
+- **`PhpStormCommand`** — Writes the project's `.idea` files so the IDE runs PHP, PHPUnit and inspections through the Docker image, and, for a Symfony stack with a database, `.env.test.local` through `Symfony::generateTestEnvLocal()`: the container PhpStorm starts has none of the compose network, variables or secrets, so the file points `DATABASE_PASSWORD_FILE` at `.mtdocker/secrets/db_password` through the project mount (`ModuleResolver::CONTAINER_PATHS`). `doctrine.yaml` reads the password from that variable in every environment: inside the stack the compose value wins over `.env.test.local`, and `Symfony::configureDoctrineTest()` removes any `when@test` override reading `DATABASE_PASSWORD`, a variable the stack never sets. `Docker::performModuleInitialization()` rewrites that file only when it carries the package's header, so the port follows a re-init and a developer's own file is never overwritten. Stands outside `BaseCommand` and the registry: it needs the image to exist but never starts a container, and first-time setup has no part in it. `SandboxCommand` stands outside for the same kind of reason, its container being the standalone `sandbox` module.
 
 ### Module System (`templates/`)
 

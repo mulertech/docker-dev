@@ -6,12 +6,12 @@ services:
     environment:
       - DATABASE_HOST=mysql
       - DATABASE_PORT=3306
-      - DATABASE_PATH=/db
-      - DATABASE_SCHEME=mysql
-      - DATABASE_QUERY=serverVersion=8.0
-      - DATABASE_SERVER_VERSION=${DATABASE_SERVER_VERSION}
+      - DATABASE_NAME=${DB_NAME}
       - DATABASE_USER=${DB_USER}
-      - DATABASE_PASS=${DB_PASSWORD}
+      - DATABASE_SERVER_VERSION=${DATABASE_SERVER_VERSION}
+      - DATABASE_PASSWORD_FILE=/run/secrets/db_password
+    secrets:
+      - db_password
     depends_on:
       - mysql
 
@@ -30,6 +30,10 @@ services:
       - ${MTDOCKER_PATH}/sql:/docker-entrypoint-initdb.d/user-sql
     networks:
       - mtdocker-network
+
+secrets:
+  db_password:
+    file: ${MTDOCKER_PATH}/secrets/db_password
 
 volumes:
   mysql-data:

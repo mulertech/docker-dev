@@ -7,6 +7,16 @@ namespace MulerTech\DockerDev;
  */
 class ModuleResolver
 {
+    /**
+     * Container path per base module, each taken from the WORKDIR of the image that module builds.
+     * PhpStorm starts its own container from the image, so this path has to match the one the
+     * compose stack mounts, otherwise a path read in the IDE points at a file that is not there.
+     */
+    public const array CONTAINER_PATHS = [
+        'frankenphp' => '/app',
+        'apache-php' => '/var/www/html',
+    ];
+
     private Composer $composer;
 
     public function __construct(Composer $composer)
@@ -145,6 +155,7 @@ class ModuleResolver
 
         if (in_array('mysql', $modules, true)) {
             $files['db/init-user-mysql.sql'] = 'db/init-user.sql';
+            $files['secrets/db_password'] = 'secrets/db_password';
         }
 
         if (in_array('symfony', $modules, true)) {
@@ -197,6 +208,22 @@ class ModuleResolver
         }
 
         return array_unique($dirs);
+    }
+
+    /**
+     * @param array<string> $modules
+     *
+     * @return string|null null when no active module carries PHP
+     */
+    public static function containerPath(array $modules): ?string
+    {
+        foreach (self::CONTAINER_PATHS as $module => $path) {
+            if (in_array($module, $modules, true)) {
+                return $path;
+            }
+        }
+
+        return null;
     }
 
     /** @return array<string> */

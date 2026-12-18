@@ -160,7 +160,7 @@ Points PhpStorm at the project's Docker image, so tests, Composer and PHP inspec
 
 It writes the project's own `.idea` files — the Docker interpreter and its volume binding, the PHP language level read from `composer.json`, PHPUnit with the configuration file and autoloader as seen from inside the container, and PHPStan and PHP CS Fixer, when `vendor/bin` holds them, run through the interpreter from their container path. The interpreter is named after the image (`<project-name>-web:latest`) and attached to the IDE's Docker server, so nothing has to be picked in a dialog.
 
-For a Symfony stack with a database module, it also writes `.env.test.local`. The container PhpStorm starts stands outside Docker Compose: it has neither the stack's network, nor its variables, nor its mounted secrets. The file gives Symfony a connection it can reach — `DATABASE_HOST=host.docker.internal`, the port the stack publishes, the credentials in plain text — read through the `when@test` overrides `mtdocker init` adds to `doctrine.yaml`, `mailer.yaml` and `framework.yaml`. Each later `mtdocker init` rewrites it, so it follows a port change; a `.env.test.local` the package did not write is never touched.
+For a Symfony stack with a database module, it also writes `.env.test.local`. The container PhpStorm starts stands outside Docker Compose: it has neither the stack's network, nor its variables, nor its mounted secrets. The file gives Symfony a connection it can reach — `DATABASE_HOST=host.docker.internal`, the port the stack publishes, and `DATABASE_PASSWORD_FILE` pointing at `.mtdocker/secrets/db_password` through the project mount, the file the stack mounts as a secret. `doctrine.yaml` therefore reads the password from `DATABASE_PASSWORD_FILE` in every environment, tests included: inside the stack the variable comes from the compose file, which takes precedence over `.env.test.local`, so test migrations run in a fresh clone or worktree without this file. `mtdocker init` removes a `when@test` override of the password read from `DATABASE_PASSWORD`, which the stack never sets. Each later `mtdocker init` rewrites it, so it follows a port change; a `.env.test.local` the package did not write is never touched.
 
 The command refuses to write a half-working configuration: it names the missing piece when no module carries PHP, when the image is not built yet, when no PHPUnit configuration file is present, when `composer.json` declares no PHP version, or when a `.env.test.local` it did not write is in the way.
 
@@ -433,7 +433,7 @@ Each module is an independent Docker Compose file that can be freely combined wi
 | `apache-html` | Apache | Static web server without PHP (httpd:2.4-alpine). Defines the shared network. |
 | `symfony` | *(overlay)* | Adds Symfony configuration: php.ini, Caddyfile/apache.conf, mailer and application secrets. |
 | `postgres` | PostgreSQL 16 | PostgreSQL database with volume persistence and SQL init scripts. |
-| `mysql` | MySQL 8 | MySQL database with volume persistence, UTF-8 charset, and SQL init scripts. |
+| `mysql` | MySQL 8 | MySQL database with volume persistence, UTF-8 charset, and SQL init scripts. Gives the web service the same `DATABASE_*` variables and mounted password secret as the PostgreSQL modules; on a Symfony stack, `mtdocker init` sets the Doctrine driver to `pdo_mysql`. |
 | `pgvector` | PostgreSQL 17 + pgvector | PostgreSQL with vector embeddings extension for AI/RAG projects. |
 | `postgis` | PostGIS 16 (PostgreSQL 16) | PostgreSQL with the PostGIS spatial extension enabled (main + test databases) for geospatial projects. With FrankenPHP + Symfony, the generated Caddyfile also serves `public/tiles/*` (PMTiles, glyphs) with a long immutable cache. |
 | `redis` | Redis 7 | Redis cache server (Alpine). |
@@ -546,7 +546,7 @@ Enabled via the same opt-in, the `photon` module starts a [rtuszik/photon-docker
 - **For Symfony projects**: Automatically configures Doctrine settings for PostgreSQL into `doctrine.yaml` (including `when@test` override for PHPStorm compatibility, and `server_version: '%env(default::DATABASE_SERVER_VERSION)%'` driven by the `DATABASE_SERVER_VERSION` variable so the same key works locally and in production)
 - **PostgreSQL major version**: set by `DATABASE_SERVER_VERSION` in `.mtdocker/.env` (defaults to `16`). That single key drives the image tag, the data mount point and Doctrine's `server_version`; only the major is used, so `16` and `16.4` both resolve to `postgres:16`. PostgreSQL 18+ is handled automatically (those images use a major-version subdirectory and refuse the legacy mount point). Switching major version requires removing the `postgres-data` volume.
 - **For Symfony projects**: Automatically configures Mailer to use MailPit into `mailer.yaml` (including `when@test` override for PHPStorm compatibility)
-- **For Symfony projects with database**: Rewrites `.env.test.local` when `mtdocker phpstorm` has generated it, so the database port it holds follows the stack
+- **For Symfony projects with database**: Rewrites `.env.test.local` when `mtdocker phpstorm` has generated it, so the database port and the project mount it holds follow the stack
 - Provides a complete development environment ready to use
 
 #### Migration from legacy templates
@@ -568,7 +568,7 @@ cp schema.sql .mtdocker/sql/01-schema.sql
 ```
 
 **File execution order:**
-- `01-init-user.sql` (system - for MySQL creates user with network permissions, for PostgreSQL provides additional setup if needed; the `postgis` module uses a dedicated variant that enables the PostGIS extension on the main and test databases)
+- `01-init-user.sql` (system - for MySQL creates the user with network permissions and the `db_test` database it reaches, for PostgreSQL creates `db_test`; the `postgis` module uses a dedicated variant that enables the PostGIS extension on the main and test databases)
 - Your SQL files in alphabetical order (e.g., `01-schema.sql`, `02-data.sql`)
 - Supports `.sql`, `.sql.gz`, and `.sh` files
 
@@ -599,7 +599,7 @@ Configure PHPStorm to work with your Docker development environment:
    - Path to script: `/app/vendor/autoload.php` (FrankenPHP) or `/var/www/html/vendor/autoload.php` (Apache-PHP)
 5. Default configuration file: `/app/phpunit.dist.xml` (FrankenPHP) or `/var/www/html/phpunit.dist.xml` (Apache-PHP)
 
-> **Note for Symfony projects:** PHPStorm runs tests outside of Docker Compose, so environment variables and secrets from compose files are not available. `mtdocker phpstorm` generates a `.env.test.local` file with the database connection settings (`DATABASE_HOST=host.docker.internal`, dynamic port, credentials), and `mtdocker init` configures `when@test` overrides in `doctrine.yaml`, `mailer.yaml` and `framework.yaml` to use direct environment variables instead of file-based secrets. Each `mtdocker init` rewrites the generated file to keep ports in sync.
+> **Note for Symfony projects:** PHPStorm runs tests outside of Docker Compose, so environment variables and secrets from compose files are not available. `mtdocker phpstorm` generates a `.env.test.local` file with the database connection settings (`DATABASE_HOST=host.docker.internal`, dynamic port, user, and `DATABASE_PASSWORD_FILE` pointing at the secret file through the project mount), and `mtdocker init` configures `when@test` overrides in `mailer.yaml` and `framework.yaml` to read `MAILER_DSN` and `APP_SECRET` from the environment, which `.env.test` defines. Each `mtdocker init` rewrites the generated file to keep ports in sync.
 
 ## Architecture
 

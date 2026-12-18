@@ -4,6 +4,7 @@ namespace MulerTech\DockerDev\Command;
 
 use MulerTech\DockerDev\Composer;
 use MulerTech\DockerDev\Docker;
+use MulerTech\DockerDev\ModuleResolver;
 use MulerTech\DockerDev\Symfony;
 
 /**
@@ -12,16 +13,6 @@ use MulerTech\DockerDev\Symfony;
  */
 class PhpStormCommand
 {
-    /**
-     * Container path per base module, each taken from the WORKDIR of the image that module builds.
-     * PhpStorm starts its own container from the image, so this path has to match the one the
-     * compose stack mounts, otherwise a path read in the IDE points at a file that is not there.
-     */
-    private const array CONTAINER_PATHS = [
-        'frankenphp' => '/app',
-        'apache-php' => '/var/www/html',
-    ];
-
     /** Configuration file names, in the order PHPUnit itself resolves them. */
     private const array PHPUNIT_CONFIGS = ['phpunit.dist.xml', 'phpunit.xml.dist', 'phpunit.xml'];
 
@@ -57,12 +48,12 @@ class PhpStormCommand
             return $this->fail("No module configured. Run 'mtdocker init' first.");
         }
 
-        $containerPath = $this->containerPath($modules);
+        $containerPath = ModuleResolver::containerPath($modules);
         if (null === $containerPath) {
             return $this->fail(sprintf(
                 'None of the active modules (%s) carries PHP, so there is no interpreter to declare. Expected one of: %s.',
                 implode(', ', $modules),
-                implode(', ', array_keys(self::CONTAINER_PATHS)),
+                implode(', ', array_keys(ModuleResolver::CONTAINER_PATHS)),
             ));
         }
 
@@ -93,7 +84,7 @@ class PhpStormCommand
 
         $qualityTools = $this->installedQualityTools($projectDir);
 
-        $testDatabase = $this->writeTestEnvLocal($projectDir, $modules);
+        $testDatabase = $this->writeTestEnvLocal($projectDir, $modules, $containerPath);
         if (null === $testDatabase) {
             return 1;
         }
@@ -121,13 +112,14 @@ class PhpStormCommand
 
     /**
      * The container PhpStorm starts is outside the compose stack: the `postgres` host, the
-     * variables and the mounted secrets are all missing, so Symfony needs its own way in.
+     * variables and /run/secrets are all missing, so Symfony reaches the database through the
+     * published port and reads the password from the secret file inside the project mount.
      *
      * @param array<string> $modules
      *
      * @return string|null what the report shows, null once the failure is reported
      */
-    private function writeTestEnvLocal(string $projectDir, array $modules): ?string
+    private function writeTestEnvLocal(string $projectDir, array $modules, string $containerPath): ?string
     {
         if (!in_array('symfony', $modules, true)) {
             return 'not needed (no symfony module)';
@@ -151,7 +143,7 @@ class PhpStormCommand
         }
 
         $mtdockerEnvPath = $projectDir.DIRECTORY_SEPARATOR.'.mtdocker'.DIRECTORY_SEPARATOR.'.env';
-        if (!$symfony->generateTestEnvLocal($mtdockerEnvPath)) {
+        if (!$symfony->generateTestEnvLocal($mtdockerEnvPath, $containerPath)) {
             $this->fail(sprintf(
                 'Module %s is active but %s declares no POSTGRES_PORT or MYSQL_PORT. Run \'mtdocker init\' to regenerate it.',
                 implode(', ', $databaseModules),
@@ -161,19 +153,7 @@ class PhpStormCommand
             return null;
         }
 
-        return '.env.test.local (host.docker.internal, port published by the stack)';
-    }
-
-    /** @param array<string> $modules */
-    private function containerPath(array $modules): ?string
-    {
-        foreach (self::CONTAINER_PATHS as $module => $path) {
-            if (in_array($module, $modules, true)) {
-                return $path;
-            }
-        }
-
-        return null;
+        return '.env.test.local (host.docker.internal, port published by the stack, password from .mtdocker/secrets/db_password)';
     }
 
     private function imageExists(string $image): bool

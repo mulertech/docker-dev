@@ -172,16 +172,23 @@ class Docker
 
         if (in_array('symfony', $modules, true)) {
             $symfony = new Symfony($this->composer);
-            $symfony->configureDoctrine();
+            $symfony->configureDoctrine($modules);
             $symfony->configureDoctrineTest();
             $symfony->configureMailer();
             $symfony->configureFramework();
             $symfony->verifyConfiguration();
 
-            // A re-init can move the database port, which the PhpStorm connection file has to follow.
-            if ($symfony->isTestEnvLocalGenerated() && !$symfony->generateTestEnvLocal($mtdockerPath.DIRECTORY_SEPARATOR.'.env')) {
-                echo "\n⚠️  .env.test.local no longer matches the stack: .mtdocker/.env declares no database port.\n";
-                echo "   Tests run from PhpStorm will not reach the database. Delete .env.test.local or add a database module.\n";
+            // A re-init can move the database port or the project mount, which the PhpStorm connection file has to follow.
+            if ($symfony->isTestEnvLocalGenerated()) {
+                $containerPath = ModuleResolver::containerPath($modules);
+
+                if (null === $containerPath) {
+                    echo "\n⚠️  .env.test.local no longer matches the stack: none of the modules carries PHP.\n";
+                    echo '   Tests run from PhpStorm will not reach the database. Add one of: '.implode(', ', array_keys(ModuleResolver::CONTAINER_PATHS)).".\n";
+                } elseif (!$symfony->generateTestEnvLocal($mtdockerPath.DIRECTORY_SEPARATOR.'.env', $containerPath)) {
+                    echo "\n⚠️  .env.test.local no longer matches the stack: .mtdocker/.env declares no database port.\n";
+                    echo "   Tests run from PhpStorm will not reach the database. Delete .env.test.local or add a database module.\n";
+                }
             }
         }
 
