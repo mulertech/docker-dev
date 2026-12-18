@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/SemVer).
 
+## v3.16.0 - 2026-12-18
+
+- Fixed: the first-time setup of a Symfony project no longer fails in a fresh clone or worktree with `Environment variable not found: "DATABASE_PASSWORD"`. The `when@test` section of `doctrine.yaml` read the password from `DATABASE_PASSWORD`, which the compose stack never sets: the test migrations only worked where a `.env.test.local` happened to define it. The test environment now reads the password from `DATABASE_PASSWORD_FILE` like every other one, and `mtdocker init` removes the `when@test` override reading `DATABASE_PASSWORD`.
+- Changed: the `.env.test.local` written by `mtdocker phpstorm` sets `DATABASE_PASSWORD_FILE` to `.mtdocker/secrets/db_password` through the project mount (`/app` or `/var/www/html`) instead of a plain-text `DATABASE_PASSWORD`. Inside the stack, the compose value of `DATABASE_PASSWORD_FILE` takes precedence over the file, so the stack container no longer needs `.env.test.local` at all.
+- Fixed: a Symfony stack with the `mysql` module connects to its database. Doctrine was forced to `pdo_pgsql` and read a password file the module never mounted, the Symfony images lacked `pdo_mysql`, and the test database did not exist.
+- Changed: the `mysql` module gives the web service the same variables as the PostgreSQL modules — `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_SERVER_VERSION`, `DATABASE_PASSWORD_FILE` — and mounts the `db_password` secret. `DATABASE_PASS`, `DATABASE_PATH`, `DATABASE_SCHEME` and `DATABASE_QUERY` are no longer set.
+- Changed: `mtdocker init` writes the Doctrine driver from the active database module, `pdo_mysql` for `mysql` and `pdo_pgsql` otherwise, and rewrites it when a re-init switches modules. The driver stays a value in `doctrine.yaml` rather than an environment variable, since production deploys the same file.
+- Changed: the Symfony Dockerfiles (`frankenphp-symfony`, `symfony`) install `pdo_mysql` alongside `pdo_pgsql`. The MySQL init script creates `db_test` and grants `user` access to it.
+- Added: a PHPUnit test suite, run in CI on PHP 8.4 and 8.5.
+- **Migration**: in each Symfony project, run `mtdocker init`, then commit the change to `config/packages/doctrine.yaml` (the `when@test` password line is removed). A project that runs its tests from PhpStorm gets its `.env.test.local` rewritten by the same `init`; otherwise run `mtdocker phpstorm`. The next `up` rebuilds the web image for `pdo_mysql`.
+- **Migration (`mysql` module)**: code reading `DATABASE_PASS`, `DATABASE_PATH`, `DATABASE_SCHEME` or `DATABASE_QUERY` reads the variables listed above instead, the password from the file named by `DATABASE_PASSWORD_FILE`. An existing MySQL stack gets `db_test` only once its `mysql-data` volume is recreated, since MySQL runs its init scripts on an empty volume only.
+
 ## v3.15.1 - 2026-10-19
 
 - Fixed: the first-time setup of a Symfony project with `doctrine/doctrine-migrations-bundle` but no migration yet — a freshly created project — no longer fails. The test database migration step exited with "The version \latest\ couldn't be reached, there are no registered migrations", so `.mtdocker/.setup-done` was never written and every `mtdocker up -d` ran the setup again and reported it incomplete. The step runs with `--allow-no-migration`; a migration that fails still fails it.
