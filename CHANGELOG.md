@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/SemVer).
 
+## v3.17.0 - 2026-12-24
+
+- Fixed: the first-time setup no longer fails on a test database that already holds tables, with `relation "user" already exists`. `mtdocker init` deletes `.setup-done` with the rest of `.mtdocker/`, while the database volume survives: when the migration registry of `db_test` did not match its tables, the setup failed on every command. The setup now drops `db_test`, recreates it with the extensions of its module (PostGIS, pgvector) and runs the migrations on it. The development database is never touched.
+- Fixed: the setup waits for the database over TCP. On a fresh volume, the temporary server of the image answered on its socket while the init scripts were still running.
+- Fixed: the files placed in `.mtdocker/sql/` are run when the database is created, for the `postgres`, `pgvector`, `postgis` and `mysql` modules. They were mounted in a subdirectory the entrypoint of the images ignores.
+- Fixed: the `apache-html` image builds on macOS. Its default group id, 20, is already taken on Alpine (`addgroup: gid '20' in use`): the existing group is renamed to `www-data` and keeps its id, so file rights match the host.
+- Fixed: `install-apache-html.sh` runs on macOS, whose `sed -i` differs from the Linux one, and no longer fails on project names whose computed port read as an invalid octal number.
+- Fixed: `install-apache-html.sh` stops and names the file when a download fails, leaving the project untouched. On macOS it reported a successful installation.
+- Changed: `install-apache-html.sh` refuses to run when a `Dockerfile`, a `docker-compose.yml` or a `.env` already exists, instead of overwriting it.
+- Removed: the `Dockerfile` at the root of the package, which nothing used.
+- **Migration**: run `composer update mulertech/docker-dev`. The next `up` recreates the database container; its data is kept. Keep nothing in `db_test` that the tests cannot rebuild: its content is lost each time the setup runs, notably after `mtdocker init`.
+- **Migration (`apache-html` module)**: a project whose image does not build on macOS runs `mtdocker init` to get the corrected Dockerfile.
+- **Migration (`.mtdocker/sql/`)**: the files run on an empty volume only. The README describes how to recreate the volume of an existing database, which deletes its data. `.sh` files must be executable.
+
 ## v3.16.0 - 2026-12-18
 
 - Fixed: the first-time setup of a Symfony project no longer fails in a fresh clone or worktree with `Environment variable not found: "DATABASE_PASSWORD"`. The `when@test` section of `doctrine.yaml` read the password from `DATABASE_PASSWORD`, which the compose stack never sets: the test migrations only worked where a `.env.test.local` happened to define it. The test environment now reads the password from `DATABASE_PASSWORD_FILE` like every other one, and `mtdocker init` removes the `when@test` override reading `DATABASE_PASSWORD`.
