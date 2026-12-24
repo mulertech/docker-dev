@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/SemVer).
 
+## v3.18.0 - 2026-12-24
+
+- Added: `mtdocker update-images` compares the images of the stack with their registry, without downloading them, then pulls the service images that have a new version and rebuilds the web image when its PHP or Apache base has one. A running stack has the containers concerned recreated, a stopped one stays stopped, and volumes are kept. The images replaced are removed, except those another project still uses. An image that cannot be checked is named, the others are updated, and the command exits with 1.
+
 ## v3.17.0 - 2026-12-24
 
 - Fixed: the first-time setup no longer fails on a test database that already holds tables, with `relation "user" already exists`. `mtdocker init` deletes `.setup-done` with the rest of `.mtdocker/`, while the database volume survives: when the migration registry of `db_test` did not match its tables, the setup failed on every command. The setup now drops `db_test`, recreates it with the extensions of its module (PostGIS, pgvector) and runs the migrations on it. The development database is never touched.
