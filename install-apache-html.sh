@@ -3,58 +3,63 @@
 set -e
 
 PROJECT_NAME=$(basename "$(pwd)")
-TEMPLATE_URL="https://api.github.com/repos/mulertech/docker-dev/contents/templates/apache-html"
+TEMPLATE_URL="https://raw.githubusercontent.com/mulertech/docker-dev/main/templates/apache-html"
+DOWNLOAD_DIR=$(mktemp -d)
+trap 'rm -rf "$DOWNLOAD_DIR"' EXIT
 
 echo "🚀 Installing Apache HTML Docker environment..."
 echo "📁 Project: $PROJECT_NAME"
 
-# Function to download file from GitHub API
+EXISTING_FILES=""
+for file in Dockerfile docker-compose.yml .env; do
+    # -L catches a broken symbolic link, which -e reports as missing
+    if [ -e "$file" ] || [ -L "$file" ]; then
+        EXISTING_FILES="$EXISTING_FILES $file"
+    fi
+done
+
+if [ -n "$EXISTING_FILES" ]; then
+    echo "❌ Installation stopped, nothing was installed. These files already exist:$EXISTING_FILES" >&2
+    echo "   Move or delete them, then run the script again." >&2
+    exit 1
+fi
+
+# Download into a temporary directory, so that a failure leaves the project untouched
 download_file() {
-    local file_path="$1"
-    local output_path="$2"
-    
-    echo "📥 Downloading $file_path..."
-    
-    # Get file content from GitHub API
-    curl -s "https://api.github.com/repos/mulertech/docker-dev/contents/templates/apache-html/$file_path" \
-        | grep '"download_url"' \
-        | cut -d '"' -f 4 \
-        | xargs curl -s -o "$output_path"
+    echo "📥 Downloading $1..."
+
+    if ! curl -fsSL -o "$DOWNLOAD_DIR/$1" "$TEMPLATE_URL/$1"; then
+        echo "❌ Installation stopped, nothing was installed: $TEMPLATE_URL/$1 could not be downloaded." >&2
+        exit 1
+    fi
 }
 
-# Download template files
-download_file "Dockerfile" "Dockerfile"
-download_file "compose.yml" "docker-compose.yml"
-download_file ".env.example" ".env.example"
+download_file "Dockerfile"
+download_file "compose.yml"
+download_file ".env.example"
 
-# Create .env from .env.example with auto-detected values
-if [ -f ".env.example" ]; then
-    cp ".env.example" ".env"
-    
-    # Auto-detect USER_ID and GROUP_ID
-    USER_ID=$(id -u)
-    GROUP_ID=$(id -g)
-    
-    # Replace default values with detected ones
-    sed -i "s/USER_ID=1000/USER_ID=$USER_ID/g" ".env"
-    sed -i "s/GROUP_ID=1000/GROUP_ID=$GROUP_ID/g" ".env"
-    
-    # Generate unique container name and port based on project
-    CONTAINER_NAME="apache-html-$PROJECT_NAME"
-    # Generate port based on project name hash (between 8000-9000)
-    PORT=$((8000 + $(echo -n "$PROJECT_NAME" | md5sum | cut -c1-3 | sed 's/[a-f]/0/g') % 1000))
-    
-    sed -i "s/CONTAINER_NAME_APACHE=apache-html/CONTAINER_NAME_APACHE=$CONTAINER_NAME/g" ".env"
-    sed -i "s/APACHE_PORT=8080/APACHE_PORT=$PORT/g" ".env"
-    sed -i "s|(ex: http://localhost:8080)|http://localhost:$PORT|g" ".env"
-    
-    # Remove .env.example after successful configuration
-    rm ".env.example"
-    
-    echo "✅ Environment configured:"
-    echo "   - Container: $CONTAINER_NAME"
-    echo "   - Port: $PORT"
-fi
+cp "$DOWNLOAD_DIR/Dockerfile" "Dockerfile"
+cp "$DOWNLOAD_DIR/compose.yml" "docker-compose.yml"
+
+# Auto-detect USER_ID and GROUP_ID
+USER_ID=$(id -u)
+GROUP_ID=$(id -g)
+
+# Generate unique container name and port (between 8000 and 8999) based on project name
+CONTAINER_NAME="apache-html-$PROJECT_NAME"
+PORT=$((8000 + $(printf '%s' "$PROJECT_NAME" | cksum | cut -d ' ' -f 1) % 1000))
+
+# Replace default values with detected ones (written to a new file: sed -i differs between macOS and Linux)
+sed -e "s/USER_ID=1000/USER_ID=$USER_ID/g" \
+    -e "s/GROUP_ID=1000/GROUP_ID=$GROUP_ID/g" \
+    -e "s/CONTAINER_NAME_APACHE=apache-html/CONTAINER_NAME_APACHE=$CONTAINER_NAME/g" \
+    -e "s/APACHE_PORT=8080/APACHE_PORT=$PORT/g" \
+    -e "s|(ex: http://localhost:8080)|http://localhost:$PORT|g" \
+    "$DOWNLOAD_DIR/.env.example" > ".env"
+
+echo "✅ Environment configured:"
+echo "   - Container: $CONTAINER_NAME"
+echo "   - Port: $PORT"
 
 # Create a simple index.html if it doesn't exist
 if [ ! -f "index.html" ]; then

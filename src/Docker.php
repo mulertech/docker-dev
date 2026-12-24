@@ -925,14 +925,14 @@ class Docker
             }
 
             if ($hasDb && $this->composer->hasPackage('doctrine/doctrine-migrations-bundle')) {
-                if ($this->waitForDatabase($modules)) {
+                if (!$this->waitForDatabase($modules)) {
+                    $failures[] = 'database never became ready (test migrations skipped)';
+                } elseif ($this->runSetupStep('Rebuilding the test database...', $this->rebuildTestDatabaseCommand($modules), $failures)) {
                     $this->runSetupStep(
                         'Running test database migrations...',
                         'docker exec '.escapeshellarg($containerName).' php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration --env=test',
                         $failures,
                     );
-                } else {
-                    $failures[] = 'database never became ready (test migrations skipped)';
                 }
             }
         }
@@ -954,9 +954,38 @@ class Docker
     }
 
     /**
+     * The database volume outlives .mtdocker/, and with it a test database whose tables the migration
+     * registry may ignore: only an empty one is sure to accept every migration.
+     *
+     * db_test is named here rather than resolved by Doctrine: a project without the _test suffix would
+     * have its development database dropped. The script is read from the package because a running
+     * container keeps the mount of the .mtdocker/ that `init` has replaced.
+     *
+     * @param array<string> $modules
+     */
+    private function rebuildTestDatabaseCommand(array $modules): string
+    {
+        if (in_array('mysql', $modules, true)) {
+            $module = 'mysql';
+            $drop = 'DROP DATABASE IF EXISTS db_test;';
+            $client = escapeshellarg($this->getProjectBaseName().'-mysql')
+                .' sh -c '.escapeshellarg('MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -u root');
+        } else {
+            $module = current(array_intersect(['pgvector', 'postgis'], $modules)) ?: 'postgres';
+            $drop = 'DROP DATABASE IF EXISTS db_test WITH (FORCE);';
+            $client = escapeshellarg($this->getProjectBaseName().'-postgres')
+                .' psql -q -v ON_ERROR_STOP=1 -U user -d db';
+        }
+
+        $script = $this->getSharedPath().DIRECTORY_SEPARATOR.'db'.DIRECTORY_SEPARATOR.'init-user-'.$module.'.sql';
+
+        return '{ echo '.escapeshellarg($drop).'; cat '.escapeshellarg($script).'; } | docker exec -i '.$client;
+    }
+
+    /**
      * @param array<string> $failures
      */
-    private function runSetupStep(string $label, string $command, array &$failures): void
+    private function runSetupStep(string $label, string $command, array &$failures): bool
     {
         if (!$this->quiet) {
             echo $label."\n";
@@ -972,7 +1001,7 @@ class Docker
         }
 
         if (0 === $exitCode) {
-            return;
+            return true;
         }
 
         $failures[] = rtrim($label, '.').' (exit code: '.$exitCode.')';
@@ -981,19 +1010,24 @@ class Docker
             echo "\n".$label."\n";
             echo implode("\n", array_slice($output, -15))."\n";
         }
+
+        return false;
     }
 
     /**
+     * Probed over TCP: while an image initialises a fresh volume, its temporary server answers on the
+     * socket only, and the init scripts are still creating db_test.
+     *
      * @param array<string> $modules
      */
     private function waitForDatabase(array $modules): bool
     {
         if (in_array('postgres', $modules, true) || in_array('pgvector', $modules, true) || in_array('postgis', $modules, true)) {
             $dbContainer = $this->getProjectBaseName().'-postgres';
-            $probe = 'docker exec '.escapeshellarg($dbContainer).' pg_isready -U user 2>/dev/null';
+            $probe = 'docker exec '.escapeshellarg($dbContainer).' pg_isready -h 127.0.0.1 -U user 2>/dev/null';
         } elseif (in_array('mysql', $modules, true)) {
             $dbContainer = $this->getProjectBaseName().'-mysql';
-            $probe = 'docker exec '.escapeshellarg($dbContainer).' mysqladmin ping -u user -ppassword 2>/dev/null';
+            $probe = 'docker exec '.escapeshellarg($dbContainer).' mysqladmin ping -h 127.0.0.1 -u user -ppassword 2>/dev/null';
         } else {
             return true;
         }

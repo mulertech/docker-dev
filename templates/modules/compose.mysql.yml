@@ -27,7 +27,8 @@ services:
     volumes:
       - mysql-data:/var/lib/mysql
       - ${MTDOCKER_PATH}/db/init-user.sql:/docker-entrypoint-initdb.d/01-init-user.sql
-      - ${MTDOCKER_PATH}/sql:/docker-entrypoint-initdb.d/user-sql
+      - ../shared/db/run-user-sql.sh:/docker-entrypoint-initdb.d/20-user-sql.sh
+      - ${MTDOCKER_PATH}/sql:/mtdocker-sql
     networks:
       - mtdocker-network
 

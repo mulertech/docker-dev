@@ -44,10 +44,12 @@ curl -sSL https://raw.githubusercontent.com/mulertech/docker-dev/main/install-ap
 ```
 
 This script will:
-- Download all necessary Docker files (`Dockerfile`, `compose.yml`, `.env`)
+- Download all necessary Docker files (`Dockerfile`, `docker-compose.yml`, `.env`)
 - Auto-configure environment variables (USER_ID, GROUP_ID, unique ports)
 - Create a sample `index.html` file (if none exists)
 - Provide ready-to-use Docker environment
+
+It installs nothing when the directory already holds a `Dockerfile`, a `docker-compose.yml` or a `.env`: move or delete them first.
 
 #### Option 2: Manual Setup
 
@@ -555,22 +557,31 @@ If your project was initialized with a previous version (using monolithic templa
 
 ### Database Initialization
 
-For configurations with database modules (`mysql`, `postgres`, `pgvector`, or `postgis`), you can easily initialize your database with custom SQL files:
+For configurations with database modules (`mysql`, `postgres`, `pgvector`, or `postgis`), the SQL files placed in `.mtdocker/sql/` are run when the database is created:
 
 ```sh
-# 1. Copy your SQL files to the sql directory
-cp my-backup.sql .mtdocker/sql/02-my-data.sql
 cp schema.sql .mtdocker/sql/01-schema.sql
+cp my-backup.sql .mtdocker/sql/02-my-data.sql
+./vendor/bin/mtdocker up -d
+```
 
-# 2. Restart the environment to apply changes
+The database is created once, on an empty volume. When it already exists, the files are ignored until its volume is removed, **which deletes all its data**:
+
+```sh
 ./vendor/bin/mtdocker down
+docker volume ls --filter name=<project>   # ends with _postgres-data or _mysql-data
+docker volume rm <volume>
 ./vendor/bin/mtdocker up -d
 ```
 
 **File execution order:**
 - `01-init-user.sql` (system - for MySQL creates the user with network permissions and the `db_test` database it reaches, for PostgreSQL creates `db_test`; the `postgis` module uses a dedicated variant that enables the PostGIS extension on the main and test databases)
-- Your SQL files in alphabetical order (e.g., `01-schema.sql`, `02-data.sql`)
-- Supports `.sql`, `.sql.gz`, and `.sh` files
+- Your SQL files in alphabetical order (e.g., `01-schema.sql`, `02-data.sql`), on the main database
+- Supports `.sql`, `.sql.gz`, and `.sh` files (`chmod +x` them). A file that fails stops the database container, `docker logs` names it, and the volume it leaves half filled has to be removed as above
+
+`mtdocker init` replaces `.mtdocker/`, `sql/` included: keep the originals elsewhere.
+
+**Test database:** on a Symfony project using `doctrine/doctrine-migrations-bundle`, the first-time setup drops `db_test`, recreates it and runs the migrations on it. It runs after every `mtdocker init`: keep nothing in `db_test` that the tests cannot rebuild.
 
 ## IDE Integration
 
