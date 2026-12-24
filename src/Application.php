@@ -43,6 +43,7 @@ class Application
         'all-ai',
         'up',
         'down',
+        'update-images',
         'ps',
         'ps-ai',
         'name',
@@ -80,6 +81,8 @@ class Application
             case 'down':
                 $this->handleDown();
                 break;
+            case 'update-images':
+                return new ImageUpdater($this->docker)->update();
             case 'phpstan-ai':
                 return $this->handlePhpstanAi($args);
             case 'phpstan':

@@ -150,7 +150,23 @@ The system detects your project type (Symfony, database, AI/RAG packages...) and
 
 # Check environment status
 ./vendor/bin/mtdocker ps
+
+# Update the Docker images (PHP, database, Redis...)
+./vendor/bin/mtdocker update-images
 ```
+
+### Updating the Docker Images
+
+A tag such as `php8.4` or `postgres:16` receives every patch release, but Docker keeps the image it has already downloaded. `mtdocker update-images`:
+
+1. compares each image of the stack with its registry, without downloading anything;
+2. downloads the service images that have a new version, and rebuilds the web image when its PHP or Apache base has one;
+3. recreates the containers concerned when the stack is running (a stopped stack stays stopped);
+4. removes the images it has just replaced, and only those. One that a container of another project still uses, or that has another tag, is kept and named.
+
+Volumes, and so databases, are kept. The versions stay within the tags of the stack: PHP 8.4 moves to the latest 8.4, never to 8.5.
+
+An image that cannot be checked (offline, registry quota reached) is named, the others are updated, and the command exits with 1. Composer is refreshed along with the web image; a new version of Composer alone does not trigger a rebuild.
 
 ### PhpStorm Project Setup
 
