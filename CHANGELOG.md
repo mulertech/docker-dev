@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/SemVer).
 
+## v3.19.0 - 2026-12-28
+
+- Fixed: `mtdocker up` and `mtdocker down` exit with the code of Docker Compose when the containers fail to start or stop, and `up -d` with 1 when the first-time setup is incomplete. They exited with 0, so a script or a CI took a failed start for a success.
+- Fixed: a command that starts the stack itself (`test`, `composer`, `symfony`, `phpstan`...) exits with the code of the failed start, without running. In quiet mode (`*-ai` commands), the last lines of Docker are displayed, so the cause is visible.
+- Fixed: `mtdocker sandbox` displays the cause of a failed start and exits with its code, without running the script. A failed stop is reported.
+- Fixed: the first-time setup runs once per command. A failing setup ran twice in a row.
+- Changed: `mtdocker ps` and `mtdocker ps-ai` neither start nor stop the stack, and exit with the code of a failed query. On a stopped stack, `ps-ai` prints nothing.
+- **Migration**: run `composer update mulertech/docker-dev`. A script that relied on `ps` to start the stack, or on `up` and `down` always exiting with 0, has to be adapted.
+
 ## v3.18.0 - 2026-12-24
 
 - Added: `mtdocker update-images` compares the images of the stack with their registry, without downloading them, then pulls the service images that have a new version and rebuilds the web image when its PHP or Apache base has one. A running stack has the containers concerned recreated, a stopped one stays stopped, and volumes are kept. The images replaced are removed, except those another project still uses. An image that cannot be checked is named, the others are updated, and the command exits with 1.
