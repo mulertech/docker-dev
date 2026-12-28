@@ -42,7 +42,6 @@ class ModuleResolver
                 $modules[] = 'postgres';
             }
 
-            $modules[] = 'redis';
             $modules[] = 'mailpit';
             $modules[] = 'adminer';
 

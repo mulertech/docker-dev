@@ -131,7 +131,7 @@ The system detects your project type (Symfony, database, AI/RAG packages...) and
 ./vendor/bin/mtdocker init
 
 # Or choose specific modules
-./vendor/bin/mtdocker init frankenphp,symfony,postgres,redis,mailpit,adminer
+./vendor/bin/mtdocker init frankenphp,symfony,postgres,mailpit,adminer
 ./vendor/bin/mtdocker init frankenphp,postgres,adminer
 ./vendor/bin/mtdocker init frankenphp
 
@@ -456,7 +456,7 @@ Each module is an independent Docker Compose file that can be freely combined wi
 | `mysql` | MySQL 8 | MySQL database with volume persistence, UTF-8 charset, and SQL init scripts. Gives the web service the same `DATABASE_*` variables and mounted password secret as the PostgreSQL modules; on a Symfony stack, `mtdocker init` sets the Doctrine driver to `pdo_mysql`. |
 | `pgvector` | PostgreSQL 17 + pgvector | PostgreSQL with vector embeddings extension for AI/RAG projects. |
 | `postgis` | PostGIS 16 (PostgreSQL 16) | PostgreSQL with the PostGIS spatial extension enabled (main + test databases) for geospatial projects. With FrankenPHP + Symfony, the generated Caddyfile also serves `public/tiles/*` (PMTiles, glyphs) with a long immutable cache. |
-| `redis` | Redis 7 | Redis cache server (Alpine). |
+| `redis` | Redis 7 | Redis cache server (Alpine). **Opt-in only** (see below); its data lives in memory and goes with the container. |
 | `mailpit` | MailPit | Local mail server with SMTP capture and web interface. |
 | `adminer` | Adminer | Database web administration interface with auto-login and dark theme. |
 | `ollama` | Ollama | Local LLM server for AI/RAG projects. |
@@ -471,18 +471,18 @@ When running `./vendor/bin/mtdocker init` without arguments, modules are automat
 
 | Detection criteria | Modules activated |
 |--------------------|-------------------|
-| `symfony/framework-bundle`, `symfony/symfony`, or `symfony/kernel` detected **+ AI packages** (`pgvector`, `openai`, `anthropic`, `langchain`, `chromadb`, `yethee/tiktoken`) | `frankenphp`, `symfony`, `pgvector`, `ollama`, `redis`, `mailpit`, `adminer` |
-| `symfony/framework-bundle`, `symfony/symfony`, or `symfony/kernel` detected **+ spatial packages** (`longitude-one/doctrine-spatial`, `jsor/doctrine-postgis`, `postgis`) | `frankenphp`, `symfony`, `postgis`, `redis`, `mailpit`, `adminer` |
-| `symfony/framework-bundle`, `symfony/symfony`, or `symfony/kernel` detected | `frankenphp`, `symfony`, `postgres`, `redis`, `mailpit`, `adminer` |
+| `symfony/framework-bundle`, `symfony/symfony`, or `symfony/kernel` detected **+ AI packages** (`pgvector`, `openai`, `anthropic`, `langchain`, `chromadb`, `yethee/tiktoken`) | `frankenphp`, `symfony`, `pgvector`, `ollama`, `mailpit`, `adminer` |
+| `symfony/framework-bundle`, `symfony/symfony`, or `symfony/kernel` detected **+ spatial packages** (`longitude-one/doctrine-spatial`, `jsor/doctrine-postgis`, `postgis`) | `frankenphp`, `symfony`, `postgis`, `mailpit`, `adminer` |
+| `symfony/framework-bundle`, `symfony/symfony`, or `symfony/kernel` detected | `frankenphp`, `symfony`, `postgres`, `mailpit`, `adminer` |
 | `ext-pdo` requirement detected | `frankenphp`, `postgres`, `adminer` |
 | PHP version detected (any PHP project) | `frankenphp` |
 | No PHP detected | `apache-html` |
 
-For Symfony projects, the packages in `composer.json` determine whether `pgvector` + `ollama` (AI/RAG), `postgis` (spatial), or standard `postgres` is activated. Independently of the database choice, the `gotenberg` module is added to the Symfony stack whenever `sensiolabs/gotenberg-bundle` is detected. To use Apache instead of FrankenPHP, pass the modules explicitly (e.g., `mtdocker init apache-php,symfony,postgres,redis,mailpit,adminer`).
+For Symfony projects, the packages in `composer.json` determine whether `pgvector` + `ollama` (AI/RAG), `postgis` (spatial), or standard `postgres` is activated. Independently of the database choice, the `gotenberg` module is added to the Symfony stack whenever `sensiolabs/gotenberg-bundle` is detected. To use Apache instead of FrankenPHP, pass the modules explicitly (e.g., `mtdocker init apache-php,symfony,postgres,mailpit,adminer`).
 
 #### Explicit module opt-in (`extra.mtdocker.modules`)
 
-Some modules back a service that has **no detectable composer dependency** (e.g. a self-hosted engine consumed through a hand-written client). A project requests such a module explicitly in its `composer.json`, and it is merged into auto-detection — without affecting any other project:
+Some modules back a service that has **no detectable composer dependency** (e.g. a self-hosted engine consumed through a hand-written client, or a Redis the application is configured to use). A project requests such a module explicitly in its `composer.json`, and it is merged into auto-detection — without affecting any other project:
 
 ```json
 {
@@ -494,7 +494,7 @@ Some modules back a service that has **no detectable composer dependency** (e.g.
 }
 ```
 
-The listed modules are appended (deduplicated) to whatever auto-detection resolves. This is the supported way to enable the `valhalla` and `photon` modules.
+The listed modules are appended (deduplicated) to whatever auto-detection resolves. This is the supported way to enable the `valhalla`, `photon` and `redis` modules.
 
 #### PHP extensions (`ext-*` in `composer.json`)
 
@@ -525,19 +525,19 @@ Enabled via the same opt-in, the `photon` module starts a [rtuszik/photon-docker
 
 ```sh
 # Symfony standard stack (FrankenPHP)
-./vendor/bin/mtdocker init frankenphp,symfony,postgres,redis,mailpit,adminer
+./vendor/bin/mtdocker init frankenphp,symfony,postgres,mailpit,adminer
 
 # Symfony AI/RAG stack
-./vendor/bin/mtdocker init frankenphp,symfony,pgvector,ollama,redis,mailpit,adminer
+./vendor/bin/mtdocker init frankenphp,symfony,pgvector,ollama,mailpit,adminer
 
 # Symfony spatial stack (PostGIS)
-./vendor/bin/mtdocker init frankenphp,symfony,postgis,redis,mailpit,adminer
+./vendor/bin/mtdocker init frankenphp,symfony,postgis,mailpit,adminer
 
 # Symfony spatial stack with self-hosted routing (PostGIS + Valhalla)
-./vendor/bin/mtdocker init frankenphp,symfony,postgis,valhalla,redis,mailpit,adminer
+./vendor/bin/mtdocker init frankenphp,symfony,postgis,valhalla,mailpit,adminer
 
 # Symfony spatial stack with self-hosted routing + geocoding (PostGIS + Valhalla + Photon)
-./vendor/bin/mtdocker init frankenphp,symfony,postgis,valhalla,photon,redis,mailpit,adminer
+./vendor/bin/mtdocker init frankenphp,symfony,postgis,valhalla,photon,mailpit,adminer
 
 # PHP + PostgreSQL + Adminer
 ./vendor/bin/mtdocker init frankenphp,postgres,adminer
@@ -546,7 +546,7 @@ Enabled via the same opt-in, the `photon` module starts a [rtuszik/photon-docker
 ./vendor/bin/mtdocker init frankenphp
 
 # Symfony with Apache (instead of FrankenPHP)
-./vendor/bin/mtdocker init apache-php,symfony,postgres,redis,mailpit,adminer
+./vendor/bin/mtdocker init apache-php,symfony,postgres,mailpit,adminer
 
 # PHP + MySQL with Apache
 ./vendor/bin/mtdocker init apache-php,mysql,adminer

@@ -74,12 +74,14 @@ The system uses composable modules instead of monolithic templates. Each module 
 **Shared files** in `templates/shared/` are copied into `.mtdocker/` during init (Dockerfiles, Caddyfile, configs, SQL scripts, secrets).
 
 **Module detection** via `ModuleResolver::detectModules()`:
-- Symfony project → `frankenphp, symfony, postgres, redis, mailpit, adminer`
-- Symfony + AI packages → `frankenphp, symfony, pgvector, ollama, redis, mailpit, adminer`
-- Symfony + spatial packages (`longitude-one/doctrine-spatial`, `jsor/doctrine-postgis`, `postgis`) → `frankenphp, symfony, postgis, redis, mailpit, adminer`
+- Symfony project → `frankenphp, symfony, postgres, mailpit, adminer`
+- Symfony + AI packages → `frankenphp, symfony, pgvector, ollama, mailpit, adminer`
+- Symfony + spatial packages (`longitude-one/doctrine-spatial`, `jsor/doctrine-postgis`, `postgis`) → `frankenphp, symfony, postgis, mailpit, adminer`
 - DB needed (ext-pdo) → `frankenphp, postgres, adminer`
 - PHP project → `frankenphp`
 - No PHP → `apache-html`
+
+`redis` is opt-in, through `extra.mtdocker.modules`: Symfony caches on the file system by default.
 
 For Symfony stacks, `gotenberg` is appended (regardless of the database choice) when `sensiolabs/gotenberg-bundle` is detected.
 
