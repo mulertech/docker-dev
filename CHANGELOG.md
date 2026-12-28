@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/SemVer).
 
+## v3.20.0 - 2026-12-28
+
+### Changed
+
+- `redis` is an opt-in module: auto-detection no longer adds it to Symfony projects. A project that uses Redis declares it in its `composer.json`, then runs `mtdocker init`:
+  `"extra": { "mtdocker": { "modules": ["redis"] } }`
+- Projects already initialised keep the modules listed in `.mtdocker/modules.json`.
+
+### Fixed
+
+- The `redis` module keeps its data in memory, so each new container no longer leaves an anonymous volume behind. `docker volume prune` removes the ones already there.
+
 ## v3.19.0 - 2026-12-28
 
 - Fixed: `mtdocker up` and `mtdocker down` exit with the code of Docker Compose when the containers fail to start or stop, and `up -d` with 1 when the first-time setup is incomplete. They exited with 0, so a script or a CI took a failed start for a success.
