@@ -76,11 +76,9 @@ class Application
             case 'test':
                 return $this->handleTest($args);
             case 'up':
-                $this->handleUp($arg2);
-                break;
+                return $this->handleUp($arg2);
             case 'down':
-                $this->handleDown();
-                break;
+                return $this->handleDown();
             case 'update-images':
                 return new ImageUpdater($this->docker)->update();
             case 'phpstan-ai':
@@ -96,11 +94,9 @@ class Application
             case 'all':
                 return $this->handleAll();
             case 'ps-ai':
-                $this->handlePsAi();
-                break;
+                return $this->handlePsAi();
             case 'ps':
-                $this->handlePs();
-                break;
+                return $this->handlePs();
             case 'name':
                 $this->handleName();
                 break;
@@ -184,14 +180,23 @@ class Application
         return $this->commandRegistry->executeCommand('test', $consoleArgs);
     }
 
-    private function handleUp(string $arg2): void
+    private function handleUp(string $arg2): int
     {
-        $this->docker->dockerComposeUp($arg2);
+        $exitCode = $this->docker->dockerComposeUp($arg2);
+
+        if (0 !== $exitCode || '-d' !== $arg2) {
+            return $exitCode;
+        }
+
+        $setupDone = $this->docker->runFirstTimeSetup();
+        $this->docker->displayWebLink();
+
+        return $setupDone ? 0 : 1;
     }
 
-    private function handleDown(): void
+    private function handleDown(): int
     {
-        $this->docker->dockerComposeDown();
+        return $this->docker->dockerComposeDown();
     }
 
     /** @param array<string> $args */
@@ -307,41 +312,16 @@ class Application
         return $this->commandRegistry->executeAll();
     }
 
-    private function handlePsAi(): void
+    private function handlePsAi(): int
     {
         $this->enableQuietMode();
-        $this->docker->ensureEnvironment();
-        $dockerUp = $this->docker->isDockerUp();
 
-        if (!$dockerUp) {
-            $this->docker->dockerComposeUp('-d');
-        }
-
-        $cmd = $this->docker->dockerComposeCommand().' ps --format json';
-        $output = shell_exec($cmd);
-        echo $output;
-
-        if (!$dockerUp) {
-            $this->docker->dockerComposeDown();
-        }
+        return $this->docker->dockerComposePs('--format json');
     }
 
-    private function handlePs(): void
+    private function handlePs(): int
     {
-        $this->docker->ensureEnvironment();
-        $dockerUp = $this->docker->isDockerUp();
-
-        if (!$dockerUp) {
-            $this->docker->dockerComposeUp('-d');
-        }
-
-        $cmd = $this->docker->dockerComposeCommand().' ps';
-        $output = shell_exec($cmd);
-        echo $output;
-
-        if (!$dockerUp) {
-            $this->docker->dockerComposeDown();
-        }
+        return $this->docker->dockerComposePs();
     }
 
     private function handleName(): void

@@ -148,12 +148,14 @@ The system detects your project type (Symfony, database, AI/RAG packages...) and
 # Stop your environment
 ./vendor/bin/mtdocker down
 
-# Check environment status
+# Check environment status (never starts nor stops the stack)
 ./vendor/bin/mtdocker ps
 
 # Update the Docker images (PHP, database, Redis...)
 ./vendor/bin/mtdocker update-images
 ```
+
+`up` and `down` exit with the code of Docker Compose when the containers fail to start or stop, and `up -d` with 1 when they start but the first-time setup is incomplete. The other commands (`test`, `composer`, `symfony`, `sandbox`...) start a stopped stack themselves: when it fails to start, they exit with its code without running.
 
 ### Updating the Docker Images
 
@@ -340,7 +342,7 @@ Each step is framed by `=== <step> ===` and `=== <step>: exit <code> ===`, so a 
 
 #### ps-ai
 
-Returns Docker Compose container status as JSON:
+Returns Docker Compose container status as JSON, one object per line. It neither starts nor stops the stack: an empty output means that no container is running, and a failed query exits with its own code.
 
 ```sh
 ./vendor/bin/mtdocker ps-ai

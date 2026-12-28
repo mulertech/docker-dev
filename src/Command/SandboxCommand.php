@@ -20,7 +20,13 @@ class SandboxCommand
         $wasUp = $this->docker->isSandboxUp();
 
         if (!$wasUp) {
-            $this->docker->sandboxUp();
+            $exitCode = $this->docker->sandboxUp();
+
+            if (0 !== $exitCode) {
+                $this->docker->sandboxDown();
+
+                return $exitCode;
+            }
         }
 
         $containerName = $this->docker->getSandboxContainerName();

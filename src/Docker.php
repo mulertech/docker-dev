@@ -656,41 +656,40 @@ class Docker
         echo "    Geocoding features will fall back until the index is present.\n\n";
     }
 
-    public function dockerComposeUp(string $arg2): void
+    public function dockerComposeUp(string $arg2): int
     {
         $this->ensureEnvironment();
         $this->rotateStaleLogs();
 
         $command = $this->dockerComposeCommand($this->upModules()).' up';
         $command .= $this->webImageLacksDeclaredExtensions() ? ' --build' : '';
-        $command .= '-d' === $arg2 ? ' -d' : '';
 
-        if ('-d' === $arg2) {
-            if ($this->quiet) {
-                exec($command.' 2>&1', $output, $exitCode);
+        if ('-d' !== $arg2) {
+            passthru($command, $exitCode);
 
-                if (0 !== $exitCode) {
-                    echo "Error starting containers (exit code: $exitCode)\n";
-                }
-
-                $this->runFirstTimeSetup();
-            } else {
-                echo "🚀 Starting Docker containers...\n";
-
-                $exitCode = 0;
-                passthru($command.' 2>&1', $exitCode);
-
-                if (0 === $exitCode) {
-                    echo "\n✅ All containers started successfully!\n";
-                    $this->runFirstTimeSetup();
-                    $this->displayWebLink();
-                } else {
-                    echo "\n❌ Error starting containers (exit code: $exitCode)\n";
-                }
-            }
-        } else {
-            passthru($command);
+            return $exitCode;
         }
+
+        $command .= ' -d 2>&1';
+
+        if ($this->quiet) {
+            exec($command, $output, $exitCode);
+
+            if (0 !== $exitCode) {
+                $this->reportFailure('starting containers', $exitCode, $output);
+            }
+
+            return $exitCode;
+        }
+
+        echo "🚀 Starting Docker containers...\n";
+        passthru($command, $exitCode);
+
+        echo 0 === $exitCode
+            ? "\n✅ All containers started successfully!\n"
+            : "\n❌ Error starting containers (exit code: $exitCode)\n";
+
+        return $exitCode;
     }
 
     /**
@@ -849,25 +848,28 @@ class Docker
             : sprintf('%.0f kB', $bytes / 1024);
     }
 
-    public function dockerComposeDown(): void
+    public function dockerComposeDown(): int
     {
         $this->ensureEnvironment();
-        $command = $this->dockerComposeCommand().' down';
-
-        if (!$this->quiet) {
-            exec($command);
-
-            return;
-        }
 
         // Compose reports each container it stops on stderr: in quiet mode those lines would
         // interleave with the report of the command that just ran, so they are kept back
         // unless stopping fails.
-        exec($command.' 2>&1', $output, $exitCode);
+        exec($this->dockerComposeCommand().' down'.($this->quiet ? ' 2>&1' : ''), $output, $exitCode);
 
         if (0 !== $exitCode) {
-            echo "Error stopping containers (exit code: $exitCode)\n".implode("\n", $output)."\n";
+            $this->reportFailure('stopping containers', $exitCode, $output);
         }
+
+        return $exitCode;
+    }
+
+    public function dockerComposePs(string $options = ''): int
+    {
+        $this->ensureEnvironment();
+        passthru(rtrim($this->dockerComposeCommand().' ps '.$options), $exitCode);
+
+        return $exitCode;
     }
 
     public function isDockerUp(): bool
@@ -875,18 +877,18 @@ class Docker
         return str_contains((string) exec('docker compose ls | grep '.$this->getProjectName()), $this->getProjectName());
     }
 
-    public function runFirstTimeSetup(): void
+    public function runFirstTimeSetup(): bool
     {
         $projectDir = $this->composer->getProjectDir();
         $markerPath = $projectDir.DIRECTORY_SEPARATOR.'.mtdocker'.DIRECTORY_SEPARATOR.'.setup-done';
 
         if (file_exists($markerPath)) {
-            return;
+            return true;
         }
 
         $modules = $this->loadModuleConfig();
         if ([] === $modules) {
-            return;
+            return true;
         }
 
         $containerName = $this->getContainerName();
@@ -944,13 +946,15 @@ class Docker
             }
             echo "   .mtdocker/.setup-done was NOT written: the next `mtdocker up -d` runs the setup again.\n";
 
-            return;
+            return false;
         }
 
         file_put_contents($markerPath, date('Y-m-d H:i:s')."\n");
         if (!$this->quiet) {
             echo "First-time setup completed.\n";
         }
+
+        return true;
     }
 
     /**
@@ -1134,15 +1138,29 @@ class Docker
         return in_array($containerName, $output, true);
     }
 
-    public function sandboxUp(): void
+    public function sandboxUp(): int
     {
-        $command = $this->dockerComposeCommand().' up -d';
-        exec($command.' 2>&1');
+        exec($this->dockerComposeCommand().' up -d 2>&1', $output, $exitCode);
+
+        if (0 !== $exitCode) {
+            $this->reportFailure('starting the sandbox', $exitCode, $output);
+        }
+
+        return $exitCode;
     }
 
     public function sandboxDown(): void
     {
-        $command = $this->dockerComposeCommand().' down';
-        exec($command.' 2>&1');
+        exec($this->dockerComposeCommand().' down 2>&1', $output, $exitCode);
+
+        if (0 !== $exitCode) {
+            $this->reportFailure('stopping the sandbox', $exitCode, $output);
+        }
+    }
+
+    /** @param array<string> $output */
+    private function reportFailure(string $action, int $exitCode, array $output): void
+    {
+        echo "Error $action (exit code: $exitCode)\n".implode("\n", array_slice($output, -15))."\n";
     }
 }

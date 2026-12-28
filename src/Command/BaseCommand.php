@@ -19,7 +19,13 @@ abstract class BaseCommand implements CommandInterface
         $dockerUp = $this->docker->isDockerUp();
 
         if (!$dockerUp && $this->requiresDocker()) {
-            $this->docker->dockerComposeUp('-d');
+            $exitCode = $this->docker->dockerComposeUp('-d');
+
+            if (0 !== $exitCode) {
+                $this->docker->dockerComposeDown();
+
+                return $exitCode;
+            }
         }
 
         $this->docker->runFirstTimeSetup();
