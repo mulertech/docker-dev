@@ -90,9 +90,11 @@ class Application
             case 'cs-fixer':
                 return $this->handleCsFixer($args);
             case 'all-ai':
-                return $this->handleAllAi();
+                $this->enableQuietMode();
+
+                return $this->runChecks(fn (): int => $this->handleAllAi());
             case 'all':
-                return $this->handleAll();
+                return $this->runChecks(fn (): int => $this->handleAll());
             case 'ps-ai':
                 return $this->handlePsAi();
             case 'ps':
@@ -235,10 +237,21 @@ class Application
         return $this->commandRegistry->executeCommand('cs-fixer', $consoleArgs);
     }
 
+    /**
+     * A single command runs on an incomplete setup, since `composer update` may be what repairs it.
+     * Checks repair nothing: they would only report the missing setup under other names.
+     *
+     * @param callable(): int $checks
+     */
+    private function runChecks(callable $checks): int
+    {
+        return $this->docker->whileUp(
+            fn (): int => $this->docker->runFirstTimeSetup() ? $checks() : 1,
+        );
+    }
+
     private function handleAllAi(): int
     {
-        $this->enableQuietMode();
-
         $steps = [
             'cs-fixer' => fn (): int => $this->handleCsFixerAi([]),
             'test' => fn (): int => $this->handleTestAi([]),
@@ -286,17 +299,7 @@ class Application
 
     private function handleSchemaValidateAi(): int
     {
-        if (!$this->composer->isSymfonyProject()) {
-            return 0;
-        }
-
-        if (!$this->composer->hasPackage('doctrine/orm') && !$this->composer->hasPackage('doctrine/doctrine-bundle')) {
-            return 0;
-        }
-
-        // A bundle requires Symfony and Doctrine without being an application: it has no console
-        // to run the validation from, and no mapping of its own to validate.
-        if (!$this->composer->hasFile('bin/console')) {
+        if (!$this->hasSchemaToValidate()) {
             return 0;
         }
 
@@ -307,9 +310,26 @@ class Application
         ]);
     }
 
+    private function hasSchemaToValidate(): bool
+    {
+        // A bundle requires Symfony and Doctrine without being an application: it has no console
+        // to run the validation from, and no mapping of its own to validate.
+        return $this->composer->isSymfonyProject()
+            && ($this->composer->hasPackage('doctrine/orm') || $this->composer->hasPackage('doctrine/doctrine-bundle'))
+            && $this->composer->hasFile('bin/console');
+    }
+
     private function handleAll(): int
     {
-        return $this->commandRegistry->executeAll();
+        $exitCode = $this->commandRegistry->executeAll();
+
+        if (!$this->hasSchemaToValidate()) {
+            return $exitCode;
+        }
+
+        $schemaExitCode = $this->commandRegistry->executeCommand('symfony', ['doctrine:schema:validate']);
+
+        return 0 !== $exitCode ? $exitCode : $schemaExitCode;
     }
 
     private function handlePsAi(): int

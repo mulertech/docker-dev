@@ -877,6 +877,28 @@ class Docker
         return str_contains((string) exec('docker compose ls | grep '.$this->getProjectName()), $this->getProjectName());
     }
 
+    /**
+     * Runs the callback in a started stack, and stops the stack only if this call started it.
+     *
+     * @param callable(): int $callback
+     */
+    public function whileUp(callable $callback): int
+    {
+        if ($this->isDockerUp()) {
+            return $callback();
+        }
+
+        $exitCode = $this->dockerComposeUp('-d');
+
+        if (0 === $exitCode) {
+            $exitCode = $callback();
+        }
+
+        $this->dockerComposeDown();
+
+        return $exitCode;
+    }
+
     public function runFirstTimeSetup(): bool
     {
         $projectDir = $this->composer->getProjectDir();

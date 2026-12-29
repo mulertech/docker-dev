@@ -16,27 +16,13 @@ abstract class BaseCommand implements CommandInterface
     /** @param array<string> $customArgs */
     public function execute(array $customArgs = []): int
     {
-        $dockerUp = $this->docker->isDockerUp();
+        $run = function () use ($customArgs): int {
+            $this->docker->runFirstTimeSetup();
 
-        if (!$dockerUp && $this->requiresDocker()) {
-            $exitCode = $this->docker->dockerComposeUp('-d');
+            return $this->runCommand($customArgs);
+        };
 
-            if (0 !== $exitCode) {
-                $this->docker->dockerComposeDown();
-
-                return $exitCode;
-            }
-        }
-
-        $this->docker->runFirstTimeSetup();
-
-        $exitCode = $this->runCommand($customArgs);
-
-        if (!$dockerUp && $this->requiresDocker()) {
-            $this->docker->dockerComposeDown();
-        }
-
-        return $exitCode;
+        return $this->requiresDocker() ? $this->docker->whileUp($run) : $run();
     }
 
     /** @param array<string> $customArgs */

@@ -10,7 +10,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * A `docker` stub placed first in the PATH stands for the engine. The file `running` holds the name
- * of the started stack, `refuse-up`, `refuse-down`, `refuse-ps` and `refuse-setup` make the matching call fail.
+ * of the started stack, which `up` copies from `project`; `refuse-up`, `refuse-down`, `refuse-ps`, `refuse-setup`, `refuse-test` and
+ * `refuse-schema` make the matching call fail.
  */
 final class ContainerLifecycleTest extends TestCase
 {
@@ -20,13 +21,21 @@ final class ContainerLifecycleTest extends TestCase
         echo "$*" >> "$state/calls"
         case "$*" in
             "compose ls"*) [ ! -f "$state/running" ] || cat "$state/running" ;;
-            compose*" up"*) [ ! -f "$state/refuse-up" ] || { echo 'self-signed certificate' >&2; exit 17; } ;;
-            compose*" down"*) [ ! -f "$state/refuse-down" ] || { echo 'network in use' >&2; exit 13; } ;;
+            compose*" up"*)
+                [ ! -f "$state/refuse-up" ] || { echo 'self-signed certificate' >&2; exit 17; }
+                cp "$state/project" "$state/running"
+                ;;
+            compose*" down"*)
+                [ ! -f "$state/refuse-down" ] || { echo 'network in use' >&2; exit 13; }
+                rm -f "$state/running"
+                ;;
             compose*" ps"*)
                 [ ! -f "$state/refuse-ps" ] || exit 9
                 [ ! -f "$state/running" ] || echo 'web-container'
                 ;;
             *"composer install"*) [ ! -f "$state/refuse-setup" ] || { echo 'install refused'; exit 4; } ;;
+            *doctrine:schema:validate*) [ ! -f "$state/refuse-schema" ] || exit 6 ;;
+            *phpunit*) [ ! -f "$state/refuse-test" ] || exit 5 ;;
         esac
         SH;
 
@@ -51,6 +60,7 @@ final class ContainerLifecycleTest extends TestCase
 
         chdir($this->projectDir);
         putenv('PATH='.$this->binDir.PATH_SEPARATOR.$this->previousPath);
+        file_put_contents($this->binDir.'/project', new Docker(new Composer())->getProjectName());
     }
 
     protected function tearDown(): void
@@ -109,6 +119,101 @@ final class ContainerLifecycleTest extends TestCase
         self::assertMatchesRegularExpression("/composer '?update/", $this->calls());
     }
 
+    #[DataProvider('checkSeries')]
+    public function testASeriesOfChecksStartsAndStopsTheStackOnce(string $command): void
+    {
+        self::assertSame(0, $this->mtdocker($command));
+        self::assertSame(1, preg_match_all('/ up\b/', $this->calls()));
+        self::assertSame(1, preg_match_all('/ down\b/', $this->calls()));
+        self::assertMatchesRegularExpression('/ up -d\n.*php-cs-fixer.*phpunit.*phpstan.* down\n/s', $this->calls());
+    }
+
+    #[DataProvider('checkSeries')]
+    public function testASeriesOfChecksLeavesARunningStackRunning(string $command): void
+    {
+        copy($this->binDir.'/project', $this->binDir.'/running');
+
+        self::assertSame(0, $this->mtdocker($command));
+        self::assertDoesNotMatchRegularExpression('/ (up|down)\b/', $this->calls());
+    }
+
+    #[DataProvider('checkSeries')]
+    public function testAFailedCheckNeitherStopsTheSeriesNorLeavesTheStackRunning(string $command): void
+    {
+        touch($this->binDir.'/refuse-test');
+
+        self::assertSame(5, $this->mtdocker($command));
+        self::assertMatchesRegularExpression('/phpunit.*phpstan.* down\n/s', $this->calls());
+        self::assertFileDoesNotExist($this->binDir.'/running');
+    }
+
+    #[DataProvider('checkSeries')]
+    public function testASeriesOfChecksTriesAFailedStartOnce(string $command): void
+    {
+        touch($this->binDir.'/refuse-up');
+
+        self::assertSame(17, $this->mtdocker($command));
+        self::assertSame(1, preg_match_all('/ up\b/', $this->calls()));
+        self::assertStringNotContainsString('exec', $this->calls());
+    }
+
+    #[DataProvider('checkSeries')]
+    public function testASeriesOfChecksDoesNotRunOnAnIncompleteSetup(string $command): void
+    {
+        touch($this->binDir.'/refuse-setup');
+
+        self::assertSame(1, $this->mtdocker($command));
+        self::assertSame(1, substr_count($this->calls(), 'composer install'));
+        self::assertDoesNotMatchRegularExpression('/php-cs-fixer|phpunit|phpstan/', $this->calls());
+        self::assertFileDoesNotExist($this->binDir.'/running');
+    }
+
+    public function testAllValidatesTheSchemaOfTheDevelopmentDatabaseBeforeStoppingTheStack(): void
+    {
+        $this->useDoctrineApplication();
+
+        self::assertSame(0, $this->mtdocker('all'));
+        self::assertMatchesRegularExpression("/phpstan.*bin\/console '?doctrine:schema:validate'?\n.* down\n/s", $this->calls());
+        self::assertSame(1, preg_match_all('/ up\b/', $this->calls()));
+    }
+
+    #[DataProvider('checkSeries')]
+    public function testASeriesOfChecksExitsWithTheCodeOfAnInvalidSchema(string $command): void
+    {
+        $this->useDoctrineApplication();
+        touch($this->binDir.'/refuse-schema');
+
+        self::assertSame(6, $this->mtdocker($command));
+    }
+
+    #[DataProvider('checkSeries')]
+    public function testAnInvalidSchemaDoesNotHideAnEarlierFailure(string $command): void
+    {
+        $this->useDoctrineApplication();
+        touch($this->binDir.'/refuse-test');
+        touch($this->binDir.'/refuse-schema');
+
+        self::assertSame(5, $this->mtdocker($command));
+        self::assertStringContainsString('doctrine:schema:validate', $this->calls());
+    }
+
+    #[DataProvider('checkSeries')]
+    public function testTheSchemaOfABundleIsNotValidated(string $command): void
+    {
+        $this->useDoctrineApplication();
+        unlink($this->projectDir.'/bin/console');
+
+        self::assertSame(0, $this->mtdocker($command));
+        self::assertStringNotContainsString('doctrine:schema:validate', $this->calls());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function checkSeries(): iterable
+    {
+        yield 'all' => ['all'];
+        yield 'all-ai' => ['all-ai'];
+    }
+
     #[DataProvider('statusCommands')]
     public function testStatusOfAStoppedStackLeavesItStopped(string $command): void
     {
@@ -119,7 +224,7 @@ final class ContainerLifecycleTest extends TestCase
     #[DataProvider('statusCommands')]
     public function testStatusOfARunningStackListsItsContainers(string $command): void
     {
-        file_put_contents($this->binDir.'/running', new Docker(new Composer())->getProjectName());
+        copy($this->binDir.'/project', $this->binDir.'/running');
 
         self::assertSame(0, $this->mtdocker($command));
         self::assertStringContainsString('web-container', $this->getActualOutputForAssertion());
@@ -188,6 +293,15 @@ final class ContainerLifecycleTest extends TestCase
     {
         yield 'ps' => ['ps'];
         yield 'ps-ai' => ['ps-ai'];
+    }
+
+    private function useDoctrineApplication(): void
+    {
+        file_put_contents(
+            $this->projectDir.'/composer.json',
+            '{"require": {"php": "^8.4", "symfony/framework-bundle": "^8.0", "doctrine/orm": "^3.0"}}',
+        );
+        touch($this->projectDir.'/bin/console');
     }
 
     private function useSandbox(): void

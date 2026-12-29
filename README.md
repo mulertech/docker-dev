@@ -155,7 +155,7 @@ The system detects your project type (Symfony, database, AI/RAG packages...) and
 ./vendor/bin/mtdocker update-images
 ```
 
-`up` and `down` exit with the code of Docker Compose when the containers fail to start or stop, and `up -d` with 1 when they start but the first-time setup is incomplete. The other commands (`test`, `composer`, `symfony`, `sandbox`...) start a stopped stack themselves: when it fails to start, they exit with its code without running.
+`up` and `down` exit with the code of Docker Compose when the containers fail to start or stop, and `up -d` with 1 when they start but the first-time setup is incomplete. The other commands (`test`, `composer`, `symfony`, `sandbox`...) start a stopped stack themselves: when it fails to start, they exit with its code without running. `all` and `all-ai` start and stop it once for the whole series, and exit with 1 without running any check when the first-time setup is incomplete.
 
 ### Updating the Docker Images
 
@@ -400,9 +400,9 @@ This command will:
 - Run `php bin/console [command]` in the container with all provided arguments.
 - Stop the container if it was not running before the command was executed.
 
-### Running php-cs-fixer, phpunit and phpstan
+### Running all the checks
 
-To run php-cs-fixer, phpunit and phpstan, use the following command:
+To run php-cs-fixer, phpunit, phpstan and the Doctrine schema validation, use the following command:
 
 ```sh
 ./vendor/bin/mtdocker all
@@ -411,8 +411,9 @@ To run php-cs-fixer, phpunit and phpstan, use the following command:
 This command will:
 - Check if the Docker container is running.
 - If the container is not running, it will be started.
-- Run php-cs-fixer, phpunit and phpstan in the container.
-- Stop the container if it was not running before the checks were executed.
+- Run php-cs-fixer, phpunit and phpstan in the container, each one even if the previous one failed.
+- Run `php bin/console doctrine:schema:validate` on the development database, only when the project is a Symfony application using Doctrine ORM. `all-ai` validates the test database instead.
+- Stop the container after the last check if it was not running before the first one.
 
 For an AI-optimized version of this full pipeline, use:
 
