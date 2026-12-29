@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/SemVer).
 
+## v3.21.0 - 2026-12-29
+
+### Added
+
+- `mtdocker all` runs `doctrine:schema:validate` on the development database after PHPStan, when the project is a Symfony application using Doctrine ORM. An invalid schema makes the command fail. `all-ai` still validates the test database.
+
+### Changed
+
+- `mtdocker all` and `mtdocker all-ai` start the containers once, before the first check, and stop them after the last one, instead of doing so for each check. A stack that was already running is left running.
+- When the containers fail to start, `all` and `all-ai` try only once and exit with the code of Docker Compose, without running any check.
+
+### Fixed
+
+- `all` and `all-ai` exit with 1, without running any check, when the first-time setup is incomplete. The setup was run again before each check, and the command could exit with 0. Single commands such as `mtdocker composer update` still run, since they may be what repairs the setup.
+
+### Migration
+
+- Run `composer update mulertech/docker-dev`.
+- The first-time setup migrates the test database only. On a fresh project or worktree, run `mtdocker symfony doctrine:migrations:migrate` before `mtdocker all`, otherwise the schema validation fails.
+
 ## v3.20.0 - 2026-12-28
 
 ### Changed
