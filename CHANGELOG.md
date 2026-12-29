@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/SemVer).
 
+## v3.22.0 - 2026-12-29
+
+### Added
+
+- `mtdocker all` ends with `composer audit`, run in the container before it stops, as `all-ai` already did. It displays the full report, while `all-ai` keeps its summary. The audit runs even if an earlier check failed, and the command exits with the code of the first failure.
+
+### Migration
+
+- Run `composer update mulertech/docker-dev`.
+- A script or a CI that runs `mtdocker all` now fails when `composer audit` reports a problem. Run `mtdocker composer audit` to see the report on its own.
+
 ## v3.21.0 - 2026-12-29
 
 ### Added
