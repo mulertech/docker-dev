@@ -321,15 +321,15 @@ class Application
 
     private function handleAll(): int
     {
-        $exitCode = $this->commandRegistry->executeAll();
+        $exitCodes = [$this->commandRegistry->executeAll()];
 
-        if (!$this->hasSchemaToValidate()) {
-            return $exitCode;
+        if ($this->hasSchemaToValidate()) {
+            $exitCodes[] = $this->commandRegistry->executeCommand('symfony', ['doctrine:schema:validate']);
         }
 
-        $schemaExitCode = $this->commandRegistry->executeCommand('symfony', ['doctrine:schema:validate']);
+        $exitCodes[] = $this->commandRegistry->executeCommand('composer', ['audit']);
 
-        return 0 !== $exitCode ? $exitCode : $schemaExitCode;
+        return current(array_filter($exitCodes)) ?: 0;
     }
 
     private function handlePsAi(): int

@@ -402,7 +402,7 @@ This command will:
 
 ### Running all the checks
 
-To run php-cs-fixer, phpunit, phpstan and the Doctrine schema validation, use the following command:
+To run php-cs-fixer, phpunit, phpstan, the Doctrine schema validation and the security audit of the dependencies, use the following command:
 
 ```sh
 ./vendor/bin/mtdocker all
@@ -413,6 +413,8 @@ This command will:
 - If the container is not running, it will be started.
 - Run php-cs-fixer, phpunit and phpstan in the container, each one even if the previous one failed.
 - Run `php bin/console doctrine:schema:validate` on the development database, only when the project is a Symfony application using Doctrine ORM. `all-ai` validates the test database instead.
+- Run `composer audit`: a security advisory makes the command fail.
+- Exit with the code of the first check that failed.
 - Stop the container after the last check if it was not running before the first one.
 
 For an AI-optimized version of this full pipeline, use:

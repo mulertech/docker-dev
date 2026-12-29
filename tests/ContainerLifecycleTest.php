@@ -10,8 +10,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * A `docker` stub placed first in the PATH stands for the engine. The file `running` holds the name
- * of the started stack, which `up` copies from `project`; `refuse-up`, `refuse-down`, `refuse-ps`, `refuse-setup`, `refuse-test` and
- * `refuse-schema` make the matching call fail.
+ * of the started stack, which `up` copies from `project`; `refuse-up`, `refuse-down`, `refuse-ps`, `refuse-setup`, `refuse-test`,
+ * `refuse-schema` and `refuse-audit` make the matching call fail.
  */
 final class ContainerLifecycleTest extends TestCase
 {
@@ -34,6 +34,7 @@ final class ContainerLifecycleTest extends TestCase
                 [ ! -f "$state/running" ] || echo 'web-container'
                 ;;
             *"composer install"*) [ ! -f "$state/refuse-setup" ] || { echo 'install refused'; exit 4; } ;;
+            *"composer audit"*) [ ! -f "$state/refuse-audit" ] || exit 8 ;;
             *doctrine:schema:validate*) [ ! -f "$state/refuse-schema" ] || exit 6 ;;
             *phpunit*) [ ! -f "$state/refuse-test" ] || exit 5 ;;
         esac
@@ -195,6 +196,26 @@ final class ContainerLifecycleTest extends TestCase
 
         self::assertSame(5, $this->mtdocker($command));
         self::assertStringContainsString('doctrine:schema:validate', $this->calls());
+    }
+
+    #[DataProvider('checkSeries')]
+    public function testASeriesOfChecksAuditsTheDependenciesBeforeStoppingTheStack(string $command): void
+    {
+        touch($this->binDir.'/refuse-audit');
+
+        self::assertSame(8, $this->mtdocker($command));
+        self::assertMatchesRegularExpression("/phpstan.*composer audit.* down\n/s", $this->calls());
+    }
+
+    #[DataProvider('checkSeries')]
+    public function testAFailedAuditDoesNotHideAnInvalidSchema(string $command): void
+    {
+        $this->useDoctrineApplication();
+        touch($this->binDir.'/refuse-schema');
+        touch($this->binDir.'/refuse-audit');
+
+        self::assertSame(6, $this->mtdocker($command));
+        self::assertStringContainsString("composer audit", $this->calls());
     }
 
     #[DataProvider('checkSeries')]
