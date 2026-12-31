@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/SemVer).
 
+## v3.22.1 - 2026-12-31
+
+### Fixed
+
+- FrankenPHP no longer crashes under load (container exit code 139). The server runs with `pcov` disabled, and the `test*` commands enable it for PHPUnit, so coverage reports are unchanged. The Apache images were not affected.
+- In Symfony projects, an edited PHP file is served on the next request. OPcache could keep serving its previous version for up to 60 seconds.
+
+### Migration
+
+- Run `mtdocker composer update mulertech/docker-dev`, then `mtdocker up -d`: the container is recreated with `pcov` disabled, without rebuilding the image.
+- In a Symfony project, also run `mtdocker down`, `mtdocker init`, then `mtdocker up -d`, to replace the copy of `php.ini` held in `.mtdocker/`. `init` replaces the whole directory: if you chose modules that are not auto-detected, pass the full list, for example `mtdocker init frankenphp,symfony,postgres,mailpit,adminer,gotenberg`.
+- To run PHPUnit yourself inside the container with coverage, use `php -d pcov.enabled=1 vendor/bin/phpunit`.
+
 ## v3.22.0 - 2026-12-29
 
 ### Added

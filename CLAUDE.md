@@ -71,6 +71,8 @@ The system uses composable modules instead of monolithic templates. Each module 
 
 **Project SQL files:** the entrypoint of the database images ignores the subdirectories of `/docker-entrypoint-initdb.d`, so `.mtdocker/sql/` is mounted on `/mtdocker-sql` and `templates/shared/db/run-user-sql.sh` hands its files to the entrypoint. That script is mounted straight from the package, through a path relative to `templates/modules/`: a copy in `.mtdocker/` would be missing from projects initialised without it, and Docker would create a directory in its place. It loads the entrypoint itself rather than relying on being sourced by it, because Docker Desktop reports every mounted file as executable.
 
+**pcov:** an active `pcov` crashes the threads of FrankenPHP under load (exit code 139), so `compose.frankenphp.yml` mounts `templates/shared/php/pcov.ini`, which disables it, straight from the package: a directive in the Dockerfile would not reach the projects whose `.mtdocker/` holds its own copy. `PhpunitCommand` enables it with `-d` on every run, coverage or not, since a project may declare its report in `phpunit.xml`. The Apache images are not thread-safe builds and serve with it active.
+
 **Shared files** in `templates/shared/` are copied into `.mtdocker/` during init (Dockerfiles, Caddyfile, configs, SQL scripts, secrets).
 
 **Module detection** via `ModuleResolver::detectModules()`:

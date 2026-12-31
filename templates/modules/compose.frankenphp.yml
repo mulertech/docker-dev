@@ -16,6 +16,7 @@ services:
     volumes:
       - ${PROJECT_PATH}:/app
       - ${MTDOCKER_PATH}/php/Caddyfile:/etc/frankenphp/Caddyfile
+      - ../shared/php/pcov.ini:/usr/local/etc/php/conf.d/pcov.ini
     networks:
       - mtdocker-network
 

@@ -28,7 +28,7 @@ class PhpunitCommand extends BaseCommand
     {
         $containerName = $this->docker->getContainerName();
         $ttyFlag = (posix_isatty(STDIN)) ? '-it ' : '-i ';
-        $cmd = 'docker exec '.$ttyFlag.$containerName.' ./vendor/bin/phpunit '.$this->buildCommand($this->getDefaultArgs(), $customArgs);
+        $cmd = 'docker exec '.$ttyFlag.$containerName.' php -d pcov.enabled=1 ./vendor/bin/phpunit '.$this->buildCommand($this->getDefaultArgs(), $customArgs);
         passthru($cmd, $exitCode);
 
         return $exitCode;

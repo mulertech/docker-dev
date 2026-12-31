@@ -227,6 +227,8 @@ To get a plain text coverage report with code coverage (AI-optimized output):
 
 The coverage report will be displayed directly in the terminal as plain text without colors, progress bar, or skipped/incomplete test noise.
 
+The FrankenPHP server runs with `pcov` disabled, because an active `pcov` crashes it under load. The `test*` commands enable it for PHPUnit. To run PHPUnit yourself inside the container with coverage, use `php -d pcov.enabled=1 vendor/bin/phpunit`.
+
 These commands will:
 - Check if the Docker container is running.
 - If the container is not running, it will be started.
