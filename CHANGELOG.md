@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/SemVer).
 
+## v3.22.2 - 2026-12-31
+
+### Fixed
+
+- `mtdocker init` keeps the ports of a project that is already initialised. Run while the stack was up, or just after `mtdocker down`, it found them still in use and moved each one to the next number, which broke whatever names a port: bookmarks, the database connection of the IDE, `WEBAUTHN_ALLOWED_ORIGIN`.
+
+### Migration
+
+- Run `mtdocker composer update mulertech/docker-dev`. There is no need to run `mtdocker init` again.
+- `mtdocker init` no longer moves a port held by another program. To get other ports, delete `.mtdocker/.env` before running it.
+
 ## v3.22.1 - 2026-12-31
 
 ### Fixed

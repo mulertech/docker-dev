@@ -116,6 +116,7 @@ class Docker
 
         $projectDir = $this->composer->getProjectDir();
         $mtdockerPath = $projectDir.DIRECTORY_SEPARATOR.'.mtdocker';
+        $ports = $this->declaredPorts($mtdockerPath);
 
         if (is_dir($mtdockerPath) && $requireConfirmation) {
             echo '.mtdocker directory already exists. Do you want to replace it? (y/N): ';
@@ -164,7 +165,7 @@ class Docker
             }
         }
 
-        $this->generateEnvFile($modules, $mtdockerPath);
+        $this->generateEnvFile($modules, $mtdockerPath, $ports);
 
         $this->saveModuleConfig($modules, $mtdockerPath);
 
@@ -246,8 +247,11 @@ class Docker
         $this->autoInitModules();
     }
 
-    /** @param array<string> $modules */
-    public function generateEnvFile(array $modules, string $mtdockerPath): void
+    /**
+     * @param array<string>      $modules
+     * @param array<string, int> $ports   ports to keep, by variable name; the others are generated
+     */
+    public function generateEnvFile(array $modules, string $mtdockerPath, array $ports = []): void
     {
         if (in_array('sandbox', $modules, true)) {
             $this->generateSandboxEnvFile($mtdockerPath);
@@ -329,47 +333,47 @@ class Docker
         $lines[] = '# =================================';
 
         $projectName = $projectBaseName;
-        $webPort = $this->generatePortFromName($projectName);
+        $webPort = $ports['WEB_PORT'] ?? $this->generatePortFromName($projectName);
         $lines[] = "# Web server (http://localhost:$webPort)";
         $lines[] = "WEB_PORT=$webPort";
 
         if (in_array('postgres', $modules, true) || in_array('pgvector', $modules, true) || in_array('postgis', $modules, true)) {
-            $port = $this->generatePortFromName($projectName.'-postgres');
+            $port = $ports['POSTGRES_PORT'] ?? $this->generatePortFromName($projectName.'-postgres');
             $lines[] = "# PostgreSQL (localhost:$port)";
             $lines[] = "POSTGRES_PORT=$port";
         }
         if (in_array('mysql', $modules, true)) {
-            $port = $this->generatePortFromName($projectName.'-mysql');
+            $port = $ports['MYSQL_PORT'] ?? $this->generatePortFromName($projectName.'-mysql');
             $lines[] = "# MySQL (localhost:$port)";
             $lines[] = "MYSQL_PORT=$port";
         }
         if (in_array('adminer', $modules, true)) {
-            $port = $this->generatePortFromName($projectName.'-adminer');
+            $port = $ports['ADMINER_PORT'] ?? $this->generatePortFromName($projectName.'-adminer');
             $lines[] = "# Adminer (http://localhost:$port)";
             $lines[] = "ADMINER_PORT=$port";
         }
         if (in_array('redis', $modules, true)) {
-            $port = $this->generatePortFromName($projectName.'-redis');
+            $port = $ports['REDIS_PORT'] ?? $this->generatePortFromName($projectName.'-redis');
             $lines[] = "REDIS_PORT=$port";
         }
         if (in_array('mailpit', $modules, true)) {
-            $port = $this->generatePortFromName($projectName.'-mailpit');
-            $smtpPort = $this->generatePortFromName($projectName.'-mailpit-smtp');
+            $port = $ports['MAILPIT_PORT'] ?? $this->generatePortFromName($projectName.'-mailpit');
+            $smtpPort = $ports['MAILPIT_SMTP_PORT'] ?? $this->generatePortFromName($projectName.'-mailpit-smtp');
             $lines[] = "# MailPit web (http://localhost:$port)";
             $lines[] = "MAILPIT_PORT=$port";
             $lines[] = "MAILPIT_SMTP_PORT=$smtpPort";
         }
         if (in_array('ollama', $modules, true)) {
-            $port = $this->generatePortFromName($projectName.'-ollama');
+            $port = $ports['OLLAMA_PORT'] ?? $this->generatePortFromName($projectName.'-ollama');
             $lines[] = "OLLAMA_PORT=$port";
         }
         if (in_array('valhalla', $modules, true)) {
-            $port = $this->generatePortFromName($projectName.'-valhalla');
+            $port = $ports['VALHALLA_PORT'] ?? $this->generatePortFromName($projectName.'-valhalla');
             $lines[] = "# Valhalla routing (localhost:$port)";
             $lines[] = "VALHALLA_PORT=$port";
         }
         if (in_array('photon', $modules, true)) {
-            $port = $this->generatePortFromName($projectName.'-photon');
+            $port = $ports['PHOTON_PORT'] ?? $this->generatePortFromName($projectName.'-photon');
             $lines[] = "# Photon geocoding (localhost:$port)";
             $lines[] = "PHOTON_PORT=$port";
         }
@@ -1071,6 +1075,31 @@ class Docker
         echo "\n❌ Database container \"$dbContainer\" did not accept connections within 30 seconds.\n";
 
         return false;
+    }
+
+    /**
+     * Ports of the .env of this project, by variable name. They are kept without checking that they are
+     * free: one that answers is most often held by the stack of the project itself, and Docker releases
+     * it a few seconds after `down`. A .env copied from another project keeps nothing, since both would
+     * claim the same ports.
+     *
+     * @return array<string, int>
+     */
+    private function declaredPorts(string $mtdockerPath): array
+    {
+        $envPath = $mtdockerPath.DIRECTORY_SEPARATOR.'.env';
+        if (!is_file($envPath)) {
+            return [];
+        }
+
+        $env = (string) file_get_contents($envPath);
+        if (!str_contains($env, 'PROJECT_PATH='.$this->composer->getProjectDir()."\n")) {
+            return [];
+        }
+
+        preg_match_all('/^([A-Z_]+_PORT)=(\d+)$/m', $env, $matches);
+
+        return array_combine($matches[1], array_map(intval(...), $matches[2]));
     }
 
     private function generatePortFromName(string $name): int
